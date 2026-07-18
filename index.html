@@ -54,9 +54,10 @@
   .chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;
     padding:6px 14px;font-size:.82rem;cursor:pointer;font-family:inherit}
   .chip.on{border-color:var(--gold);color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
-  .wrap{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:1fr 320px;gap:18px}
+  .wrap{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+  .wrap>*{min-width:0}
   @media(max-width:900px){.wrap{grid-template-columns:1fr}}
-  .stage{position:relative;border:1px solid var(--line);border-radius:16px;min-height:560px;
+  .stage{position:relative;border:1px solid var(--line);border-radius:16px;height:660px;
     display:flex;align-items:center;justify-content:center;overflow:hidden;
     background:radial-gradient(700px 700px at 50% 45%,color-mix(in srgb,var(--ocean) 55%,transparent),transparent 70%)}
   canvas{display:block;max-width:100%}
@@ -81,9 +82,10 @@
   .cname{flex:1;font-size:.9rem}
   .cnum{font-variant-numeric:tabular-nums;color:var(--gold);font-weight:700}
   .bar{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent),var(--gold));margin-top:2px}
-  #feed{display:flex;flex-direction:column;gap:8px;min-height:150px}
+  #feed{display:flex;flex-direction:column;gap:8px;height:230px;overflow:hidden}
   .evt{background:color-mix(in srgb,var(--ocean) 55%,transparent);border:1px solid var(--line);
-    border-radius:10px;padding:8px 10px;font-size:.82rem;animation:pop .4s ease}
+    border-radius:10px;padding:8px 10px;font-size:.82rem;animation:pop .4s ease;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
   .evt .ph{direction:ltr;display:inline-block;color:var(--accent);font-family:Consolas,monospace;font-size:.8rem}
   .evt .to{color:var(--dim)}
   @keyframes pop{from{opacity:0;transform:translateY(-6px)}to{opacity:1}}
@@ -137,6 +139,11 @@
   <button class="chip on" data-skin-btn="">🌑 زمردي ليلي</button>
   <button class="chip" data-skin-btn="cosmic">🪐 كوني بنفسجي</button>
   <button class="chip" data-skin-btn="light">☀️ نهاري ذهبي</button>
+  <b style="margin-inline-start:18px">نمط الأرقام:</b>
+  <button class="chip on" data-label-btn="outline">١٢٣ نص متوهج</button>
+  <button class="chip" data-label-btn="pill">🏷️ شارة ذهبية</button>
+  <button class="chip" data-label-btn="inside">⭕ داخل النقطة</button>
+  <button class="chip" data-label-btn="hover">👆 عند التمرير فقط</button>
 </div>
 <div class="wrap">
   <div class="stage">
@@ -483,6 +490,7 @@ const COUNTRIES = {
   "+34": {name:"إسبانيا",   flag:"🇪🇸", lat:40.2,  lon:-3.6,  count:29,  mob:"6"},
 };
 const RAD = Math.PI/180;
+let LABEL_MODE = 'outline'; // outline | pill | inside | hover
 const pulses = {}; // prefix -> timestamp
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
@@ -581,13 +589,32 @@ function makeGlobe(canvas, style){
       gl.addColorStop(0,S.markGlow); gl.addColorStop(1,'rgba(0,0,0,0)');
       ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p.x,p.y,r*2.2,0,7); ctx.fill();
       ctx.fillStyle = S.markDot; ctx.beginPath(); ctx.arc(p.x,p.y,Math.max(2,r*0.42),0,7); ctx.fill();
-      if (c.count >= style.labelMin && p.z > 0.35){
-        ctx.font = '700 13px "Segoe UI",Tahoma'; ctx.textAlign = 'center';
+      if (c.count >= style.labelMin && p.z > 0.2 && LABEL_MODE !== 'hover'){
+        // ظهور وتلاشٍ تدريجيان مع الدوران بدل الاختفاء المفاجئ
+        ctx.globalAlpha = Math.min(1, (p.z - 0.2) / 0.3);
+        ctx.textAlign = 'center';
         const label = c.count.toLocaleString('en');
-        const tw = ctx.measureText(label).width;
-        ctx.fillStyle = S.labelBg;
-        ctx.fillRect(p.x-tw/2-5, p.y-r-22, tw+10, 17);
-        ctx.fillStyle = S.labelFg; ctx.fillText(label, p.x, p.y-r-9);
+        if (LABEL_MODE === 'inside' && r >= 11){
+          // الرقم داخل النقطة نفسها
+          ctx.fillStyle = S.markGlow; ctx.beginPath(); ctx.arc(p.x,p.y,r*0.95,0,7); ctx.fill();
+          ctx.font = `700 ${Math.max(11, Math.min(15, r*0.7))}px Tajawal,"Segoe UI",Tahoma`;
+          ctx.fillStyle = '#071018'; ctx.fillText(label, p.x, p.y+4);
+        } else if (LABEL_MODE === 'pill'){
+          // شارة ذهبية مستديرة صغيرة
+          ctx.font = '700 12px Tajawal,"Segoe UI",Tahoma';
+          const tw = ctx.measureText(label).width, h = 17, w = tw + 14;
+          ctx.fillStyle = 'rgba(232,196,106,0.95)';
+          ctx.beginPath(); ctx.roundRect(p.x-w/2, p.y-r-23, w, h, h/2); ctx.fill();
+          ctx.fillStyle = '#071018'; ctx.fillText(label, p.x, p.y-r-10);
+        } else {
+          // نص متوهج بحدّ خارجي رقيق — بلا أي صندوق
+          ctx.font = '800 14px Tajawal,"Segoe UI",Tahoma';
+          ctx.lineWidth = 3; ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(5,11,26,0.75)';
+          ctx.strokeText(label, p.x, p.y-r-8);
+          ctx.fillStyle = S.labelFg; ctx.fillText(label, p.x, p.y-r-8);
+        }
+        ctx.globalAlpha = 1;
       }
       marks.push({pre, c, x:p.x, y:p.y, r: Math.max(r*1.6, 12)});
     }
@@ -711,6 +738,13 @@ document.querySelectorAll('[data-skin-btn]').forEach(btn => {
     const s = btn.dataset.skinBtn;
     if (s) document.documentElement.dataset.skin = s;
     else delete document.documentElement.dataset.skin;
+  });
+});
+document.querySelectorAll('[data-label-btn]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-label-btn]').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    LABEL_MODE = btn.dataset.labelBtn;
   });
 });
 document.querySelectorAll('.tab').forEach(t => {
