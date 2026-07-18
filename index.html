@@ -498,12 +498,17 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 function makeGlobe(canvas, style){
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height, CX = W/2, CY = H/2, R = W*0.42;
-  const TILT = -18*RAD, cosT = Math.cos(TILT), sinT = Math.sin(TILT);
+  let tilt = -18*RAD;
   let rot = style.rot0 || 0;
   const marks = []; // آخر مواضع العلامات (لاختبار مرور الفأرة)
+  let isDragging = false;
+  let startX = 0, startY = 0;
+  let startRot = rot, startTilt = tilt;
+  let hovering = false;
 
   function project(lat, lon){
     const la = lat*RAD, lo = lon*RAD + rot;
+    const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
     const x = Math.cos(la)*Math.sin(lo), y = Math.sin(la), z = Math.cos(la)*Math.cos(lo);
     const y2 = y*cosT + z*sinT, z2 = z*cosT - y*sinT;
     return {x: CX + x*R, y: CY - y2*R, vis: z2 > 0, z: z2};
@@ -523,18 +528,91 @@ function makeGlobe(canvas, style){
     ctx.closePath();
   }
 
+  // إضافة السحب والتدوير التفاعلي
+  canvas.addEventListener('mousedown', e => {
+    isDragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    startRot = rot;
+    startTilt = tilt;
+    globe.paused = true;
+    canvas.style.cursor = 'grabbing';
+  });
+  
+  window.addEventListener('mousemove', e => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    rot = startRot + dx * 0.005;
+    tilt = Math.max(-55*RAD, Math.min(55*RAD, startTilt + dy * 0.005));
+  });
+  
+  window.addEventListener('mouseup', () => {
+    if (isDragging) {
+      isDragging = false;
+      canvas.style.cursor = hovering ? 'pointer' : 'default';
+      setTimeout(() => {
+        if (!isDragging && !hovering) globe.paused = false;
+      }, 1500);
+    }
+  });
+
   function draw(now){
     const S = style.colors();
     ctx.clearRect(0,0,W,H);
-    // هالة
-    let g = ctx.createRadialGradient(CX,CY,R*0.9,CX,CY,R*1.12);
-    g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(0.7,S.halo); g.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX,CY,R*1.12,0,7); ctx.fill();
-    // محيط
-    g = ctx.createRadialGradient(CX-R*0.35,CY-R*0.35,R*0.2,CX,CY,R);
+
+    // هالة الغلاف الجوي الخارجية المضيئة المذهلة (تأثير وهج كوني متعدد الطبقات)
+    for (let i = 0; i < 5; i++) {
+      let glowRadius = R * (1.0 + i * 0.025);
+      let opacity = 0.28 - (i * 0.06);
+      let glowG = ctx.createRadialGradient(CX, CY, R * 0.95, CX, CY, glowRadius);
+      glowG.addColorStop(0, 'rgba(0,0,0,0)');
+      // استخلاص قيمة الشفافية للـ RGBA
+      glowG.addColorStop(0.3, S.halo.replace(/[^,]+(?=\))/, `${opacity}`));
+      glowG.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glowG;
+      ctx.beginPath(); ctx.arc(CX, CY, glowRadius, 0, 7); ctx.fill();
+    }
+
+    // محيط مجسم ثلاثي الأبعاد
+    let g = ctx.createRadialGradient(CX-R*0.35,CY-R*0.35,R*0.2,CX,CY,R);
     g.addColorStop(0,S.ocean2); g.addColorStop(1,S.ocean);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX,CY,R,0,7); ctx.fill();
-    // يابسة
+
+    // شبكة خطوط الطول والعرض الجغرافية لتصميم علمي مستقبلي مذهل
+    ctx.save();
+    ctx.beginPath(); ctx.arc(CX,CY,R,0,7); ctx.clip();
+    ctx.strokeStyle = S.grid || 'rgba(143, 176, 196, 0.08)';
+    ctx.lineWidth = 0.5;
+    // خطوط العرض
+    for (let lat = -60; lat <= 60; lat += 20) {
+      ctx.beginPath();
+      let started = false;
+      for (let lon = -180; lon <= 180; lon += 5) {
+        const p = project(lat, lon);
+        if (p.vis) {
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+          else ctx.lineTo(p.x, p.y);
+        } else started = false;
+      }
+      ctx.stroke();
+    }
+    // خطوط الطول
+    for (let lon = -180; lon < 180; lon += 30) {
+      ctx.beginPath();
+      let started = false;
+      for (let lat = -85; lat <= 85; lat += 5) {
+        const p = project(lat, lon);
+        if (p.vis) {
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+          else ctx.lineTo(p.x, p.y);
+        } else started = false;
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // يابسة الخريطة
     ctx.save();
     ctx.beginPath(); ctx.arc(CX,CY,R,0,7); ctx.clip();
     if (S.landGrad){
@@ -542,7 +620,10 @@ function makeGlobe(canvas, style){
       g.addColorStop(0,S.landGrad[0]); g.addColorStop(0.5,S.landGrad[1]); g.addColorStop(1,S.landGrad[2]);
       ctx.fillStyle = g;
     } else ctx.fillStyle = S.land;
-    ctx.strokeStyle = S.landEdge; ctx.lineWidth = 0.6;
+    
+    // رسم توهج إضافي عريض تحت الحدود البرية
+    ctx.strokeStyle = S.landEdgeGlow || 'rgba(55, 201, 142, 0.12)';
+    ctx.lineWidth = 2.5;
     for (const f of WORLD.features){
       const geo = f.geometry; if(!geo) continue;
       const polys = geo.type === 'Polygon' ? [geo.coordinates] : geo.coordinates;
@@ -552,6 +633,19 @@ function makeGlobe(canvas, style){
         ring(outer); ctx.fill(); ctx.stroke();
       }
     }
+    
+    // رسم الحدود الأساسية الرفيعة لليابسة
+    ctx.strokeStyle = S.landEdge; ctx.lineWidth = 0.7;
+    for (const f of WORLD.features){
+      const geo = f.geometry; if(!geo) continue;
+      const polys = geo.type === 'Polygon' ? [geo.coordinates] : geo.coordinates;
+      for (const poly of polys){
+        const outer = poly[0];
+        if (outer.every(([lon,lat]) => !project(lat,lon).vis)) continue;
+        ring(outer); ctx.stroke();
+      }
+    }
+
     // قمم قطبية بيضاء للنمط الواقعي
     if (S.poles){
       for (const plat of [88,-89]){
@@ -563,14 +657,15 @@ function makeGlobe(canvas, style){
         }
       }
     }
-    // ظل جانبي للنمط الواقعي (إحساس ثلاثي الأبعاد)
-    if (S.shade){
-      g = ctx.createRadialGradient(CX-R*0.4,CY-R*0.4,R*0.3,CX,CY,R);
-      g.addColorStop(0,'rgba(255,255,255,0.10)'); g.addColorStop(0.6,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(2,8,16,0.55)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX,CY,R,0,7); ctx.fill();
-    }
+    // ظل جانبي مجسم (إحساس ثلاثي الأبعاد بالعمق والظلال)
+    g = ctx.createRadialGradient(CX-R*0.4,CY-R*0.4,R*0.3,CX,CY,R);
+    g.addColorStop(0,'rgba(255,255,255,0.08)'); 
+    g.addColorStop(0.65,'rgba(0,0,0,0)'); 
+    g.addColorStop(1, S.shadeColor || 'rgba(2,8,16,0.65)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX,CY,R,0,7); ctx.fill();
     ctx.restore();
-    // العلامات
+
+    // العلامات والدول (أعمدة ضوئية ثلاثية الأبعاد ونبضات متوهجة)
     marks.length = 0;
     const vis = [];
     for (const [pre,c] of Object.entries(COUNTRIES)){
@@ -578,56 +673,76 @@ function makeGlobe(canvas, style){
       if (p.vis) vis.push({pre,c,p});
     }
     vis.sort((a,b)=>a.p.z-b.p.z);
+    
     for (const {pre,c,p} of vis){
-      const r = 3 + Math.sqrt(c.count)*0.55;
-      const t = pulses[pre] && (now - pulses[pre] < 1200) ? (now - pulses[pre])/1200 : null;
-      if (t !== null){
-        ctx.beginPath(); ctx.arc(p.x,p.y, r + t*22, 0, 7);
-        ctx.strokeStyle = S.pulse.replace('$a', String((1-t)*0.9)); ctx.lineWidth = 2; ctx.stroke();
+      const sizeFactor = Math.sqrt(c.count);
+      const r = 3 + sizeFactor*0.6;
+      const pulseTime = pulses[pre] && (now - pulses[pre] < 1500) ? (now - pulses[pre])/1500 : null;
+      
+      // رسم موجة اهتزازية متسعة عند التسجيل الجديد
+      if (pulseTime !== null){
+        ctx.beginPath(); ctx.arc(p.x,p.y, r + pulseTime*32, 0, 7);
+        ctx.strokeStyle = S.pulse.replace('$a', String((1-pulseTime)*0.95)); ctx.lineWidth = 2; ctx.stroke();
       }
-      const gl = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r*2.2);
+      
+      // تأثير تنفس نبضي طبيعي ومستمر لكل المواقع
+      const pulseSize = r * (1.0 + Math.sin(now / 200 + sizeFactor) * 0.08);
+
+      // عمود ضوئي ثلاثي الأبعاد متوهج يتصاعد فوق كل دولة (Geographic Light Pillars)
+      ctx.beginPath();
+      let beamHeight = 15 + sizeFactor * 2.2;
+      let beamG = ctx.createLinearGradient(p.x, p.y, p.x, p.y - beamHeight);
+      beamG.addColorStop(0, S.markGlow);
+      beamG.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.strokeStyle = beamG;
+      ctx.lineWidth = 1.8 + Math.min(3, sizeFactor*0.1);
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x, p.y - beamHeight);
+      ctx.stroke();
+
+      // هالة إضاءة دائرية عند قاعدة العمود
+      const gl = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,pulseSize*2.6);
       gl.addColorStop(0,S.markGlow); gl.addColorStop(1,'rgba(0,0,0,0)');
-      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p.x,p.y,r*2.2,0,7); ctx.fill();
-      ctx.fillStyle = S.markDot; ctx.beginPath(); ctx.arc(p.x,p.y,Math.max(2,r*0.42),0,7); ctx.fill();
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p.x,p.y,pulseSize*2.6,0,7); ctx.fill();
+
+      // النقطة المركزية الساطعة
+      ctx.fillStyle = S.markDot; ctx.beginPath(); ctx.arc(p.x,p.y,Math.max(2,pulseSize*0.4),0,7); ctx.fill();
+      
       if (c.count >= style.labelMin && p.z > 0.2 && LABEL_MODE !== 'hover'){
-        // ظهور وتلاشٍ تدريجيان مع الدوران بدل الاختفاء المفاجئ
         ctx.globalAlpha = Math.min(1, (p.z - 0.2) / 0.3);
         ctx.textAlign = 'center';
         const label = c.count.toLocaleString('en');
         if (LABEL_MODE === 'inside' && r >= 11){
-          // الرقم داخل النقطة نفسها
           ctx.fillStyle = S.markGlow; ctx.beginPath(); ctx.arc(p.x,p.y,r*0.95,0,7); ctx.fill();
-          ctx.font = `700 ${Math.max(11, Math.min(15, r*0.7))}px Tajawal,"Segoe UI",Tahoma`;
+          ctx.font = `700 ${Math.max(10, Math.min(14, r*0.7))}px Tajawal,"Segoe UI",Tahoma`;
           ctx.fillStyle = '#071018'; ctx.fillText(label, p.x, p.y+4);
         } else if (LABEL_MODE === 'pill'){
-          // شارة ذهبية مستديرة صغيرة
           ctx.font = '700 12px Tajawal,"Segoe UI",Tahoma';
           const tw = ctx.measureText(label).width, h = 17, w = tw + 14;
           ctx.fillStyle = 'rgba(232,196,106,0.95)';
-          ctx.beginPath(); ctx.roundRect(p.x-w/2, p.y-r-23, w, h, h/2); ctx.fill();
-          ctx.fillStyle = '#071018'; ctx.fillText(label, p.x, p.y-r-10);
+          ctx.beginPath(); ctx.roundRect(p.x-w/2, p.y-pulseSize-23, w, h, h/2); ctx.fill();
+          ctx.fillStyle = '#071018'; ctx.fillText(label, p.x, p.y-pulseSize-10);
         } else {
-          // نص متوهج بحدّ خارجي رقيق — بلا أي صندوق
           ctx.font = '800 14px Tajawal,"Segoe UI",Tahoma';
           ctx.lineWidth = 3; ctx.lineJoin = 'round';
           ctx.strokeStyle = 'rgba(5,11,26,0.75)';
-          ctx.strokeText(label, p.x, p.y-r-8);
-          ctx.fillStyle = S.labelFg; ctx.fillText(label, p.x, p.y-r-8);
+          ctx.strokeText(label, p.x, p.y-pulseSize-8);
+          ctx.fillStyle = S.labelFg; ctx.fillText(label, p.x, p.y-pulseSize-8);
         }
         ctx.globalAlpha = 1;
       }
-      marks.push({pre, c, x:p.x, y:p.y, r: Math.max(r*1.6, 12)});
+      marks.push({pre, c, x:p.x, y:p.y, r: Math.max(pulseSize*1.6, 12)});
     }
   }
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function frame(now){
-    if (!reduced && !globe.paused) rot += style.speed;
+    if (!reduced && !globe.paused && !isDragging) rot += style.speed;
     draw(now);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  const globe = {marks, canvas, paused:false};
+  const globe = {marks, canvas, paused:false, setHovering:(h)=>{hovering=h}};
   return globe;
 }
 
@@ -638,16 +753,19 @@ const mainGlobe = makeGlobe(document.getElementById('globe'), {
     halo: 'rgba(80,170,200,0.18)',
     ocean: css('--ocean'), ocean2: css('--ocean2'),
     land: css('--land'), landEdge: css('--land-edge'),
+    landEdgeGlow: 'color-mix(in srgb,'+css('--mark')+' 25%, transparent)',
     markGlow: 'color-mix(in srgb,'+css('--mark')+' 85%, transparent)',
     markDot: css('--markdot'),
     pulse: 'rgba(232,196,106,$a)',
     labelBg: 'color-mix(in srgb,'+css('--bg')+' 78%, transparent)',
     labelFg: css('--gold'),
+    shadeColor: 'rgba(5,15,30,0.7)',
+    grid: 'color-mix(in srgb,'+css('--line')+' 18%, transparent)'
   })
 });
 
-// ==== كرة المحاكاة الواقعية (بنمط صورة الموقع الحالية) ====
-makeGlobe(document.getElementById('realGlobe'), {
+// ==== كرة المحاكاة الواقعية ====
+const realGlobe = makeGlobe(document.getElementById('realGlobe'), {
   speed: 0.0028, labelMin: 60, rot0: 2.2,
   colors: () => ({
     halo: 'rgba(120,180,230,0.22)',
@@ -658,37 +776,46 @@ makeGlobe(document.getElementById('realGlobe'), {
     markGlow: 'rgba(255,209,102,0.9)', markDot: '#fff3d6',
     pulse: 'rgba(255,255,255,$a)',
     labelBg: 'rgba(6,14,24,0.72)', labelFg: '#ffd166',
+    shadeColor: 'rgba(2,8,16,0.65)',
+    grid: 'rgba(255,255,255,0.06)'
   })
 });
 
-// ==== تلميح مرور الفأرة (الاسم + العلم + العدد) ====
+// ==== تلميح مرور الفأرة (لكلا الكرتين) ====
 const tip = document.getElementById('tip');
-mainGlobe.canvas.addEventListener('mousemove', e => {
-  const b = mainGlobe.canvas.getBoundingClientRect();
-  const sx = mainGlobe.canvas.width / b.width;
-  const mx = (e.clientX - b.left) * sx, my = (e.clientY - b.top) * sx;
-  let hit = null, best = 1e9;
-  for (const m of mainGlobe.marks){
-    const d = Math.hypot(m.x-mx, m.y-my);
-    if (d < m.r && d < best){ best = d; hit = m; }
-  }
-  if (hit){
-    tip.style.display = 'block';
-    tip.style.left = Math.min(e.clientX+14, innerWidth-190) + 'px';
-    tip.style.top = (e.clientY+14) + 'px';
-    tip.innerHTML = `<span class="fl">${hit.c.flag}</span> ${hit.c.name}
-      <span class="pr">${hit.pre}</span><br>
-      <span class="n">${hit.c.count.toLocaleString('en')}</span> متعلم`;
-    mainGlobe.canvas.style.cursor = 'pointer';
-    mainGlobe.paused = true;
-  } else {
+[mainGlobe, realGlobe].forEach(g => {
+  g.canvas.addEventListener('mousemove', e => {
+    const b = g.canvas.getBoundingClientRect();
+    const sx = g.canvas.width / b.width;
+    const mx = (e.clientX - b.left) * sx, my = (e.clientY - b.top) * sx;
+    let hit = null, best = 1e9;
+    for (const m of g.marks){
+      const d = Math.hypot(m.x-mx, m.y-my);
+      if (d < m.r && d < best){ best = d; hit = m; }
+    }
+    if (hit){
+      tip.style.display = 'block';
+      tip.style.left = Math.min(e.clientX+14, innerWidth-190) + 'px';
+      tip.style.top = (e.clientY+14) + 'px';
+      tip.innerHTML = `<span class="fl">${hit.c.flag}</span> ${hit.c.name}
+        <span class="pr">${hit.pre}</span><br>
+        <span class="n">${hit.c.count.toLocaleString('en')}</span> متعلم`;
+      g.canvas.style.cursor = 'pointer';
+      g.paused = true;
+      g.setHovering(true);
+    } else {
+      tip.style.display = 'none';
+      g.canvas.style.cursor = 'default';
+      g.paused = false;
+      g.setHovering(false);
+    }
+  });
+  
+  g.canvas.addEventListener('mouseleave', () => {
     tip.style.display = 'none';
-    mainGlobe.canvas.style.cursor = 'default';
-    mainGlobe.paused = false;
-  }
-});
-mainGlobe.canvas.addEventListener('mouseleave', () => {
-  tip.style.display = 'none'; mainGlobe.paused = false;
+    g.paused = false;
+    g.setHovering(false);
+  });
 });
 
 // ==== اللوحة الجانبية ====
