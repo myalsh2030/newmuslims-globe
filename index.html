@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>كرة المسلمين الجدد المتعلمين حول العالم — معاينة</title>
+<title>جمعية وقت الحوار للدعوة الإلكترونية — معاينة كرة المتعلمين</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">
 <style>
   :root{
     --bg:#071018; --bg2:#0b1b28; --panel:#0e2233; --line:#1c3a50;
@@ -26,7 +29,22 @@
   *{box-sizing:border-box}
   html,body{margin:0;min-height:100vh}
   body{background:radial-gradient(1200px 800px at 50% -10%,var(--bg2),var(--bg));color:var(--ink);
-    font-family:"Segoe UI",Tahoma,sans-serif;direction:rtl;padding:20px 24px 40px;transition:background .4s,color .4s}
+    font-family:Tajawal,"Segoe UI",Tahoma,sans-serif;direction:rtl;padding:0 0 40px;transition:background .4s,color .4s}
+  /* ==== ترويسة الموقع (مطابقة لموقع الجمعية) ==== */
+  .site-header{background:#050b1a;border-bottom:1px solid rgba(148,163,184,.12)}
+  .site-header .inner{max-width:1160px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;
+    gap:16px;padding:22px 24px}
+  .site-header .brand img{height:56px;width:auto;display:block}
+  .site-header nav{display:flex;align-items:center;gap:4px}
+  .site-header nav a{color:#cbd5e1;text-decoration:none;font-size:.9rem;font-weight:500;
+    padding:8px 14px;border-radius:12px;transition:background .3s,color .3s}
+  .site-header nav a:hover,.site-header nav a.act{background:rgba(255,255,255,.06);color:#fff}
+  .site-header nav a.act{color:#e8c46a}
+  @media(max-width:700px){.site-header nav{display:none}}
+  .demo-band{background:#050b1a;color:#94a3b8;text-align:center;font-size:.78rem;padding:6px 12px;
+    border-bottom:1px solid rgba(232,196,106,.25)}
+  .demo-band b{color:#e8c46a}
+  main.page{padding:20px 24px 0}
   header{max-width:1160px;margin:0 auto 8px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
   h1{font-size:1.5rem;margin:0;font-weight:700}
   h1 span{color:var(--gold)}
@@ -95,6 +113,21 @@
 </style>
 </head>
 <body>
+<div class="site-header">
+  <div class="inner">
+    <a class="brand" href="https://demo.newmuslims.online/" title="جمعية وقت الحوار للدعوة الإلكترونية">
+      <img src="logo.png" alt="شعار جمعية وقت الحوار للدعوة الإلكترونية">
+    </a>
+    <nav aria-label="التنقل الرئيسي">
+      <a href="#home">الرئيسية</a>
+      <a href="#impact" class="act">الإحصائيات</a>
+      <a href="#training">المعرفين بالإسلام</a>
+      <a href="#contribution">المساهمة</a>
+    </nav>
+  </div>
+</div>
+<div class="demo-band"><b>معاينة تجريبية</b> — مقترح عرض أعداد المسلمين الجدد المتعلمين على الكرة الأرضية (قسم الإحصائيات)</div>
+<main class="page" id="impact">
 <header>
   <h1>المسلمون الجدد <span>المتعلمون</span> حول العالم</h1>
   <div class="sub">معاينة تجريبية — الدول مستنتجة من مفاتيح أرقام الجوال المسجلة بالنظام (بيانات افتراضية)</div>
@@ -689,5 +722,6 @@ document.querySelectorAll('.tab').forEach(t => {
   });
 });
 </script>
+</main>
 </body>
 </html>
